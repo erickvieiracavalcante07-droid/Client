@@ -12,7 +12,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - run: touch settings.gradle && gradle assembleDebug
+      - name: Compilar
+        run: |
+          mkdir -p src/main/java
+          cp *.java src/main/java/
+          cp AndroidManifest.xml src/main/
+          sed -i '/sourceSets {/,/^    }/d' build.gradle
+          touch settings.gradle
+          gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: cliente-apk
