@@ -1,0 +1,25 @@
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies { classpath 'com.android.tools.build:gradle:8.5.2' }
+}
+apply plugin: 'com.android.application'
+repositories { google(); mavenCentral() }
+
+android {
+    namespace 'com.erick.cliente'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.erick.cliente'
+        minSdk 26
+        targetSdk 33
+        versionCode 1
+        versionName '1.0'
+    }
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['.']
+            java.include '*.java'
+        }
+    }
+}
