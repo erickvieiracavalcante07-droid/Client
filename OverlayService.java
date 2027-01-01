@@ -3,6 +3,7 @@ package com.erick.cliente;
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
@@ -11,8 +12,10 @@ import java.util.*;
 
 public class OverlayService extends Service {
     private WindowManager wm;
-    private Button botao;
-    private LinearLayout menu;
+    private TextView botao;
+    private View menu;
+    private Context tema;
+    private boolean miraAtiva = true;
     private View mira;
     private TextView hud;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -40,6 +43,7 @@ public class OverlayService extends Service {
                 .setContentTitle("Cliente ativo")
                 .setSmallIcon(android.R.drawable.ic_menu_compass).build());
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        tema = new ContextThemeWrapper(this, android.R.style.Theme_Material);
         criarMira();
         criarHud();
         criarBotao();
@@ -85,15 +89,24 @@ public class OverlayService extends Service {
     private void criarHud() {
         hud = new TextView(this);
         hud.setTextColor(Color.WHITE);
-        hud.setShadowLayer(4, 1, 1, Color.BLACK);
+        hud.setTextSize(13);
+        hud.setPadding(dp(12), dp(4), dp(12), dp(4));
+        hud.setBackground(MainActivity.forma(0xB30E0F16, dp(20)));
+        hud.setVisibility(View.GONE);
         WindowManager.LayoutParams p = params(Gravity.TOP | Gravity.CENTER_HORIZONTAL, false);
         p.y = dp(4);
         wm.addView(hud, p);
     }
 
     private void criarBotao() {
-        botao = new Button(this);
+        botao = new TextView(this);
         botao.setText("M");
+        botao.setTextSize(20);
+        botao.setTextColor(Color.WHITE);
+        botao.setGravity(Gravity.CENTER);
+        GradientDrawable circulo = MainActivity.forma(MainActivity.DESTAQUE, dp(24));
+        circulo.setStroke(dp(2), 0x66FFFFFF);
+        botao.setBackground(circulo);
         final WindowManager.LayoutParams p = params(Gravity.TOP | Gravity.START, true);
         p.width = dp(48);
         p.height = dp(48);
@@ -123,11 +136,51 @@ public class OverlayService extends Service {
         wm.addView(botao, p);
     }
 
-    private void item(LinearLayout lista, String texto, Runnable acao) {
-        Button b = new Button(this);
-        b.setText(texto);
-        b.setOnClickListener(v -> { acao.run(); mira.invalidate(); atualizarHud(); });
-        lista.addView(b);
+    private TextView texto(String s, int tamanho, int corTexto) {
+        TextView t = new TextView(tema);
+        t.setText(s);
+        t.setTextSize(tamanho);
+        t.setTextColor(corTexto);
+        t.setPadding(0, dp(6), 0, dp(6));
+        return t;
+    }
+
+    private interface Acao { void mudar(boolean ligado); }
+
+    private void chave(LinearLayout lista, String nome, boolean ligado, Acao acao) {
+        Switch s = new Switch(tema);
+        s.setText(nome);
+        s.setTextSize(15);
+        s.setTextColor(Color.WHITE);
+        s.setChecked(ligado);
+        s.setPadding(dp(14), dp(12), dp(14), dp(12));
+        s.setBackground(MainActivity.forma(MainActivity.CARTAO, dp(12)));
+        s.setOnCheckedChangeListener((v, valor) -> { acao.mudar(valor); atualizarHud(); });
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.bottomMargin = dp(6);
+        lista.addView(s, p);
+    }
+
+    private void bolinhas(LinearLayout lista) {
+        LinearLayout linha = new LinearLayout(tema);
+        View[] itens = new View[cores.length];
+        Runnable pintar = () -> {
+            for (int i = 0; i < itens.length; i++) {
+                GradientDrawable g = MainActivity.forma(cores[i], dp(18));
+                if (i == cor) g.setStroke(dp(4), MainActivity.DESTAQUE);
+                itens[i].setBackground(g);
+            }
+        };
+        for (int i = 0; i < cores.length; i++) {
+            final int n = i;
+            itens[i] = new View(tema);
+            itens[i].setOnClickListener(v -> { cor = n; pintar.run(); mira.invalidate(); });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(36), dp(36));
+            p.rightMargin = dp(12);
+            linha.addView(itens[i], p);
+        }
+        pintar.run();
+        lista.addView(linha);
     }
 
     private void alternarMenu() {
@@ -136,26 +189,63 @@ public class OverlayService extends Service {
             menu = null;
             return;
         }
-        menu = new LinearLayout(this);
-        menu.setBackgroundColor(0xEE101018);
-        ScrollView rolagem = new ScrollView(this);
-        LinearLayout lista = new LinearLayout(this);
+        LinearLayout lista = new LinearLayout(tema);
         lista.setOrientation(LinearLayout.VERTICAL);
-        rolagem.addView(lista);
-        menu.addView(rolagem);
-        item(lista, "Mira: ligar/desligar", () ->
-                mira.setVisibility(mira.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
-        item(lista, "Mira: cor", () -> cor = (cor + 1) % cores.length);
-        item(lista, "Mira: tamanho", () -> tamanho = tamanho >= 24 ? 6 : tamanho + 3);
-        item(lista, "Relógio", () -> relogio = !relogio);
-        item(lista, "Bateria", () -> bateria = !bateria);
-        item(lista, "Cronômetro", () -> {
-            cronometro = !cronometro;
+        lista.setPadding(dp(16), dp(12), dp(16), dp(16));
+
+        LinearLayout topo = new LinearLayout(tema);
+        topo.setGravity(Gravity.CENTER_VERTICAL);
+        topo.addView(texto("Meu Cliente", 20, Color.WHITE), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView fechar = texto("✕", 20, MainActivity.SUAVE);
+        fechar.setPadding(dp(16), dp(6), dp(4), dp(6));
+        fechar.setOnClickListener(v -> alternarMenu());
+        topo.addView(fechar);
+        lista.addView(topo);
+
+        lista.addView(texto("MIRA", 12, MainActivity.SUAVE));
+        chave(lista, "Mostrar mira", miraAtiva, v -> {
+            miraAtiva = v;
+            mira.setVisibility(v ? View.VISIBLE : View.GONE);
+        });
+        bolinhas(lista);
+        lista.addView(texto("Tamanho", 14, Color.WHITE));
+        SeekBar barra = new SeekBar(tema);
+        barra.setMax(18);
+        barra.setProgress(tamanho - 6);
+        barra.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int valor, boolean doUsuario) {
+                tamanho = valor + 6;
+                mira.invalidate();
+            }
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {}
+        });
+        lista.addView(barra);
+
+        lista.addView(texto("NA TELA", 12, MainActivity.SUAVE));
+        chave(lista, "Relógio", relogio, v -> relogio = v);
+        chave(lista, "Bateria", bateria, v -> bateria = v);
+        chave(lista, "Cronômetro", cronometro, v -> {
+            cronometro = v;
             inicio = SystemClock.elapsedRealtime();
         });
-        item(lista, "Fechar menu", this::alternarMenu);
-        item(lista, "Sair do cliente", this::stopSelf);
-        wm.addView(menu, params(Gravity.CENTER, true));
+
+        TextView sair = texto("Sair do cliente", 15, 0xFFFF6B7A);
+        sair.setGravity(Gravity.CENTER);
+        sair.setPadding(0, dp(12), 0, dp(12));
+        sair.setBackground(MainActivity.forma(0x33FF6B7A, dp(12)));
+        sair.setOnClickListener(v -> stopSelf());
+        lista.addView(sair);
+
+        ScrollView rolagem = new ScrollView(tema);
+        rolagem.setBackground(MainActivity.forma(0xF20E0F16, dp(20)));
+        rolagem.setClipToOutline(true);
+        rolagem.addView(lista);
+        menu = rolagem;
+        WindowManager.LayoutParams p = params(Gravity.CENTER, true);
+        p.width = dp(300);
+        p.height = Math.min(dp(520), getResources().getDisplayMetrics().heightPixels - dp(48));
+        wm.addView(menu, p);
     }
 
     private void atualizarHud() {
@@ -169,7 +259,8 @@ public class OverlayService extends Service {
             long seg = (SystemClock.elapsedRealtime() - inicio) / 1000;
             s.append(String.format(Locale.US, "%02d:%02d", seg / 60, seg % 60));
         }
-        hud.setText(s.toString());
+        hud.setText(s.toString().trim());
+        hud.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
     }
 
     @Override
